@@ -1,32 +1,18 @@
 name: Build iOS IPA
-
-on: workflow_dispatch: push: branches: - main
-
-jobs: build-ios: name: Build iOS App runs-on: macos-latest
-
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
-
-  - name: Setup Node.js
-    uses: actions/setup-node@v4
-    with:
-      node-version: "20"
-
-  - name: Prepare web files
-    run: mkdir -p www && (cp index.html www/index.html || cp smart-alarm.html www/index.html)
-
-  - name: Install Capacitor
-    run: npm init -y && npm install @capacitor/core @capacitor/cli @capacitor/ios
-
-  - name: Init and add iOS
-    run: npx cap init "SmartAlarm" "com.example.smartalarm" --web-dir www && npx cap add ios && npx cap sync ios
-
-  - name: Build unsigned IPA
-    run: cd ios/App && xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -archivePath build/App.xcarchive CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive && mkdir -p build/Payload && cp -r build/App.xcarchive/Products/Applications/App.app build/Payload/ && cd build && zip -r ../../SmartAlarm.ipa Payload
-
-  - name: Upload SmartAlarm.ipa artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: SmartAlarm-IPA
-      path: SmartAlarm.ipa
+on: [workflow_dispatch, push]
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: mkdir -p www && (cp index.html www/index.html || cp smart-alarm.html www/index.html)
+      - run: npm init -y && npm install @capacitor/core @capacitor/cli @capacitor/ios
+      - run: npx cap init SmartAlarm com.example.smartalarm --web-dir www && npx cap add ios && npx cap sync ios
+      - run: cd ios/App && xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -archivePath build/App.xcarchive CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive && mkdir -p build/Payload && cp -r build/App.xcarchive/Products/Applications/App.app build/Payload/ && cd build && zip -r ../../SmartAlarm.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartAlarm-IPA
+          path: SmartAlarm.ipa
