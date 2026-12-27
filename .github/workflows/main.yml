@@ -1,0 +1,1014 @@
+build-ipa.yml github/workflows/
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Умный будильник с математической задачей</title>
+    <!-- Поддержка установки на экран «Домой» на iPhone (PWA) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Будильник">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0b132b">
+    <!-- Подключение Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter и JetBrains Mono для цифр -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <script>
+        if (typeof tailwind !== 'undefined') {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            sans: ['Inter', 'sans-serif'],
+                            mono: ['JetBrains Mono', 'monospace'],
+                        }
+                    }
+                }
+            };
+        }
+    </script>
+    <style>
+        /* Плавные анимации и атмосферный природный фон */
+        body {
+            background: linear-gradient(180deg, #0b132b 0%, #1c2541 35%, #3a506b 68%, #5b6d8a 85%, #e29578 100%);
+            background-attachment: fixed;
+            transition: background 0.5s ease;
+            /* Учёт выреза экрана (Dynamic Island / «чёлка») на iPhone */
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Контейнер природного пейзажа на фоне */
+        #nature-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        /* Плавное движение облаков */
+        @keyframes driftCloud {
+            0% { transform: translateX(-25vw); }
+            100% { transform: translateX(125vw); }
+        }
+
+        .cloud-layer {
+            position: absolute;
+            fill: rgba(255, 255, 255, 0.14);
+            animation: driftCloud linear infinite;
+        }
+
+        /* Мерцание звёзд */
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.25; transform: scale(0.9); }
+            50% { opacity: 0.95; transform: scale(1.15); }
+        }
+
+        .star {
+            animation: twinkle ease-in-out infinite;
+        }
+
+        /* Режим тревоги — пульсация фона */
+        @keyframes alarmPulse {
+            0%, 100% {
+                box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.25);
+                background-color: #0f070a;
+            }
+            50% {
+                box-shadow: inset 0 0 180px rgba(249, 115, 22, 0.45);
+                background-color: #1f0a0c;
+            }
+        }
+
+        .alarm-active-bg {
+            animation: alarmPulse 1.1s ease-in-out infinite !important;
+        }
+
+        .alarm-active-bg #nature-bg {
+            opacity: 0.15;
+        }
+
+        /* Режим тревоги — пульсация фона */
+        @keyframes alarmPulse {
+            0%, 100% {
+                box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.25);
+                background-color: #0f070a;
+            }
+            50% {
+                box-shadow: inset 0 0 180px rgba(249, 115, 22, 0.45);
+                background-color: #1f0a0c;
+            }
+        }
+
+        .alarm-active-bg {
+            animation: alarmPulse 1.1s ease-in-out infinite !important;
+        }
+
+        /* Анимация тряски при неверном ответе */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            15%, 45%, 75% { transform: translateX(-10px); }
+            30%, 60%, 90% { transform: translateX(10px); }
+        }
+
+        .animate-shake {
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Пульсация иконки будильника */
+        @keyframes ringBell {
+            0%, 100% { transform: rotate(0deg); }
+            10%, 30%, 50%, 70%, 90% { transform: rotate(-14deg) scale(1.08); }
+            20%, 40%, 60%, 80% { transform: rotate(14deg) scale(1.08); }
+        }
+
+        .animate-ring {
+            animation: ringBell 0.9s ease-in-out infinite;
+            transform-origin: top center;
+        }
+
+        /* Неоновое свечение часов */
+        .clock-glow {
+            text-shadow: 0 0 28px rgba(56, 189, 248, 0.45), 0 0 60px rgba(99, 102, 241, 0.25);
+        }
+
+        .alarm-glow {
+            text-shadow: 0 0 28px rgba(249, 115, 22, 0.7), 0 0 60px rgba(239, 68, 68, 0.5);
+        }
+
+        /* Стилизация нативного выбора времени в тёмной теме */
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(0.85) hue-rotate(180deg);
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 select-none overflow-x-hidden">
+
+    <!-- Природный фон: ночное небо, звёзды, плывущие облака и горы на рассвете -->
+    <div id="nature-bg" aria-hidden="true">
+        <!-- Мягкое сияние луны / рассвета -->
+        <div class="absolute top-10 right-[12%] w-36 h-36 sm:w-52 sm:h-52 rounded-full bg-amber-100/20 blur-2xl"></div>
+        <div class="absolute bottom-16 left-1/2 -translate-x-1/2 w-[90vw] h-56 rounded-full bg-orange-300/20 blur-3xl"></div>
+
+        <!-- Звёзды -->
+        <svg class="absolute inset-0 w-full h-1/2" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice">
+            <circle class="star" cx="120" cy="45" r="1.8" fill="#ffffff" style="animation-duration: 3.2s;" />
+            <circle class="star" cx="240" cy="95" r="1.2" fill="#e0f2fe" style="animation-duration: 4.5s; animation-delay: 0.8s;" />
+            <circle class="star" cx="380" cy="35" r="2.0" fill="#fef3c7" style="animation-duration: 2.8s; animation-delay: 0.4s;" />
+            <circle class="star" cx="510" cy="110" r="1.4" fill="#ffffff" style="animation-duration: 3.9s; animation-delay: 1.2s;" />
+            <circle class="star" cx="670" cy="55" r="1.8" fill="#e0f2fe" style="animation-duration: 4.1s; animation-delay: 0.2s;" />
+            <circle class="star" cx="790" cy="120" r="1.3" fill="#ffffff" style="animation-duration: 3.5s; animation-delay: 1.6s;" />
+            <circle class="star" cx="910" cy="40" r="1.9" fill="#fef3c7" style="animation-duration: 2.9s; animation-delay: 0.6s;" />
+            <circle class="star" cx="85" cy="150" r="1.1" fill="#e0f2fe" style="animation-duration: 4.8s; animation-delay: 1.1s;" />
+            <circle class="star" cx="445" cy="160" r="1.2" fill="#ffffff" style="animation-duration: 3.7s; animation-delay: 0.5s;" />
+            <circle class="star" cx="860" cy="155" r="1.5" fill="#e0f2fe" style="animation-duration: 4.2s; animation-delay: 1.4s;" />
+        </svg>
+
+        <!-- Плывущие облака -->
+        <svg class="cloud-layer top-[12%] w-64 sm:w-80" viewBox="0 0 200 60" style="animation-duration: 62s; animation-delay: -10s;">
+            <path d="M20,45 Q30,25 55,28 Q70,8 100,15 Q125,2 148,22 Q175,20 182,45 Z" />
+        </svg>
+        <svg class="cloud-layer top-[28%] w-72 sm:w-96 opacity-70" viewBox="0 0 200 60" style="animation-duration: 85s; animation-delay: -38s;">
+            <path d="M15,48 Q35,28 62,32 Q85,12 115,20 Q145,10 165,30 Q185,30 190,48 Z" />
+        </svg>
+        <svg class="cloud-layer top-[44%] w-56 sm:w-72 opacity-55" viewBox="0 0 200 60" style="animation-duration: 74s; animation-delay: -22s;">
+            <path d="M25,45 Q45,25 70,28 Q95,12 125,22 Q155,18 175,45 Z" />
+        </svg>
+
+        <!-- Силуэты гор (3 слоя для глубины) -->
+        <svg class="absolute bottom-0 left-0 w-full h-48 sm:h-72" viewBox="0 0 1440 320" preserveAspectRatio="none">
+            <!-- Дальний хребет -->
+            <path fill="rgba(30, 41, 59, 0.55)" d="M0,224L80,192C160,160,320,96,480,106.7C640,117,800,203,960,197.3C1120,192,1280,96,1360,48L1440,0L1440,320L0,320Z"></path>
+            <!-- Средний хребет -->
+            <path fill="rgba(15, 23, 42, 0.72)" d="M0,256L60,234.7C120,213,240,171,360,165.3C480,160,600,192,720,197.3C840,203,960,181,1080,160C1200,139,1320,117,1380,106.7L1440,96L1440,320L0,320Z"></path>
+            <!-- Ближний силуэт -->
+            <path fill="rgba(2, 6, 23, 0.88)" d="M0,288L120,261.3C240,235,480,181,720,186.7C960,192,1200,256,1320,288L1440,320L0,320Z"></path>
+        </svg>
+    </div>
+
+    <!-- Всплывающее уведомление (вместо alert) -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-2xl border text-sm sm:text-base font-medium flex items-center gap-3 transition-all duration-300 opacity-0 pointer-events-none -translate-y-4">
+        <span id="toast-icon" class="text-lg">ℹ️</span>
+        <span id="toast-text">Уведомление</span>
+    </div>
+
+    <!-- Основной контейнер приложения -->
+    <main class="w-full max-w-xl mx-auto flex flex-col gap-6">
+
+        <!-- Шапка / Заголовок -->
+        <header class="text-center space-y-1">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold uppercase tracking-wider mb-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                Умный будильник
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-sky-200 to-indigo-300 bg-clip-text text-transparent">
+                Просыпайся с задачей
+            </h1>
+        </header>
+
+        <!-- Блок текущих часов -->
+        <section class="relative bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl text-center overflow-hidden">
+            <!-- Декоративная подсветка сверху -->
+            <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-32 bg-indigo-500/20 blur-3xl rounded-full pointer-events-none"></div>
+
+            <p id="current-date" class="text-sm sm:text-base font-medium text-sky-300/90 capitalize mb-2">
+                Загрузка даты...
+            </p>
+            <div id="current-time" class="font-mono text-5xl sm:text-7xl font-extrabold tracking-wider text-white clock-glow leading-none">
+                00:00:00
+            </div>
+
+            <!-- Карточка активного будильника -->
+            <div id="active-alarm-card" class="hidden mt-6 p-4 rounded-2xl bg-indigo-950/60 border border-indigo-500/40 space-y-3 text-left">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-xs text-indigo-300 font-semibold uppercase tracking-wider">
+                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span>Мои будильники (<span id="alarms-count">0</span>)</span>
+                    </div>
+                    <button id="clear-all-alarms-btn" class="text-xs text-rose-300/80 hover:text-rose-200 transition">
+                        Очистить все
+                    </button>
+                </div>
+                <div id="alarms-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+            </div>
+        </section>
+
+        <!-- Блок настройки будильника -->
+        <section id="settings-panel" class="bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+            <!-- Выбор времени -->
+            <div class="space-y-2">
+                <label for="alarm-time-input" class="block text-sm font-semibold text-slate-300">
+                    Время срабатывания
+                </label>
+                <input
+                    type="time"
+                    id="alarm-time-input"
+                    class="w-full bg-slate-950/80 border border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/30 rounded-2xl px-5 py-4 text-3xl font-mono font-bold text-center text-white outline-none transition"
+                >
+            </div>
+
+            <!-- Выбор уровня сложности -->
+            <div class="space-y-3">
+                <span class="block text-sm font-semibold text-slate-300">
+                    Сложность математической задачи
+                </span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="difficulty-selector">
+                    <button type="button" data-level="easy" class="difficulty-btn p-3 rounded-2xl border text-left transition active:scale-95 border-sky-400/70 bg-sky-500/15 text-white shadow-lg shadow-sky-500/10">
+                        <div class="font-bold text-sm flex items-center justify-between">
+                            <span>Лёгкий</span>
+                            <span class="text-xs opacity-80">🟢</span>
+                        </div>
+                        <div class="text-xs text-slate-300 mt-1">10 + 5, 20 − 7</div>
+                    </button>
+
+                    <button type="button" data-level="medium" class="difficulty-btn p-3 rounded-2xl border text-left transition active:scale-95 border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500">
+                        <div class="font-bold text-sm flex items-center justify-between">
+                            <span>Средний</span>
+                            <span class="text-xs opacity-80">🟡</span>
+                        </div>
+                        <div class="text-xs text-slate-400 mt-1">24 + 17, 12 × 6</div>
+                    </button>
+
+                    <button type="button" data-level="hard" class="difficulty-btn p-3 rounded-2xl border text-left transition active:scale-95 border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500">
+                        <div class="font-bold text-sm flex items-center justify-between">
+                            <span>Сложный</span>
+                            <span class="text-xs opacity-80">🔴</span>
+                        </div>
+                        <div class="text-xs text-slate-400 mt-1">(15 + 5) × 3</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Выбор мелодии / рингтона -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="block text-sm font-semibold text-slate-300">
+                        Мелодия будильника
+                    </span>
+                    <button type="button" id="preview-ringtone-btn" class="text-xs px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold transition active:scale-95 flex items-center gap-1.5">
+                        <span id="preview-icon">▶️</span>
+                        <span id="preview-label">Прослушать</span>
+                    </button>
+                </div>
+
+                <select id="ringtone-select" class="w-full bg-slate-950/80 border border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/30 rounded-2xl px-4 py-3 text-sm sm:text-base text-white outline-none transition cursor-pointer">
+                    <option value="classic">🔔 Классический сигнал (громкий)</option>
+                    <option value="cheerful">🎵 Бодрая мелодия</option>
+                    <option value="arpeggio">⚡ Энергичный арпеджио</option>
+                    <option value="gentle">🌅 Мягкий рассвет</option>
+                    <option value="custom" id="custom-option" disabled>📁 Свой файл (не загружен)</option>
+                </select>
+
+                <!-- Кнопка загрузки своего аудиофайла -->
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label for="custom-audio-input" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-slate-200 text-xs sm:text-sm font-medium cursor-pointer transition active:scale-95">
+                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                        </svg>
+                        Загрузить свой рингтон (MP3, WAV...)
+                    </label>
+                    <input type="file" id="custom-audio-input" accept="audio/*" class="hidden">
+                    <span id="custom-file-name" class="text-xs text-slate-400 truncate max-w-full"></span>
+                </div>
+            </div>
+
+            <!-- Кнопки действий -->
+            <div class="flex flex-col sm:flex-row gap-3 pt-1">
+                <button id="set-alarm-btn" class="flex-1 py-4 px-5 rounded-2xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white font-bold text-base shadow-lg shadow-indigo-500/25 transition active:scale-[0.98] flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Добавить будильник
+                </button>
+                <button id="test-alarm-btn" class="py-4 px-5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-semibold text-sm sm:text-base transition active:scale-[0.98] flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                    </svg>
+                    Протестировать
+                </button>
+            </div>
+        </section>
+
+        <!-- Подсказка внизу -->
+        <footer class="text-center text-xs text-slate-500">
+            Для надёжной работы звукового сигнала не закрывайте эту вкладку.
+        </footer>
+    </main>
+
+    <!-- ПОЛНОЭКРАННЫЙ РЕЖИМ СРАБАТЫВАНИЯ БУДИЛЬНИКА -->
+    <div id="alarm-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div id="alarm-card" class="w-full max-w-md bg-slate-900/95 border-2 border-orange-500/80 rounded-3xl p-5 sm:p-7 shadow-[0_0_60px_rgba(249,115,22,0.45)] space-y-5">
+
+            <!-- Верхняя часть: иконка тревоги и заголовок -->
+            <div class="text-center space-y-1">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-500 to-red-600 shadow-lg shadow-orange-500/40 mb-1 animate-ring">
+                    <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-extrabold text-white alarm-glow uppercase tracking-wide">
+                    Пора просыпаться!
+                </h2>
+                <p class="text-sm text-orange-200/90">
+                    Решите пример, чтобы отключить сигнал
+                </p>
+            </div>
+
+            <!-- Карточка с математической задачей -->
+            <div class="bg-slate-950/90 border border-orange-500/30 rounded-2xl p-4 text-center space-y-1">
+                <div id="problem-level-badge" class="text-[11px] uppercase tracking-wider font-bold text-orange-400">
+                    Уровень: Лёгкий
+                </div>
+                <div id="math-problem" class="font-mono text-3xl sm:text-4xl font-extrabold text-white tracking-wide py-1">
+                    10 + 5 = ?
+                </div>
+            </div>
+
+            <!-- Поле ввода ответа и сообщение об ошибке -->
+            <div class="space-y-2">
+                <input
+                    type="text"
+                    id="answer-input"
+                    inputmode="numeric"
+                    placeholder="Введите ответ..."
+                    autocomplete="off"
+                    class="w-full bg-slate-950 border-2 border-slate-700 focus:border-orange-400 rounded-2xl px-4 py-3.5 text-center font-mono text-2xl sm:text-3xl font-bold text-white outline-none transition"
+                >
+                <p id="error-message" class="min-h-[20px] text-center text-sm font-semibold text-rose-400 transition-opacity opacity-0">
+                    Неверно, попробуй ещё раз!
+                </p>
+            </div>
+
+            <!-- Экранная цифровая клавиатура (для удобства с телефона) -->
+            <div class="grid grid-cols-3 gap-2" id="numpad">
+                <button type="button" data-key="1" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">1</button>
+                <button type="button" data-key="2" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">2</button>
+                <button type="button" data-key="3" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">3</button>
+                <button type="button" data-key="4" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">4</button>
+                <button type="button" data-key="5" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">5</button>
+                <button type="button" data-key="6" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">6</button>
+                <button type="button" data-key="7" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">7</button>
+                <button type="button" data-key="8" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">8</button>
+                <button type="button" data-key="9" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">9</button>
+                <button type="button" data-key="-" class="num-btn py-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-sky-300 font-mono text-xl font-bold transition active:scale-95">−</button>
+                <button type="button" data-key="0" class="num-btn py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-500 text-white font-mono text-xl font-bold transition active:scale-95">0</button>
+                <button type="button" data-key="backspace" class="num-btn py-3 rounded-xl bg-slate-800/80 hover:bg-rose-500/30 text-rose-300 font-mono text-lg font-bold transition active:scale-95 flex items-center justify-center" title="Стереть">
+                    ⌫
+                </button>
+            </div>
+
+            <!-- Кнопка проверки ответа / отключения -->
+            <button id="check-answer-btn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-400 hover:to-red-400 text-white font-extrabold text-base sm:text-lg shadow-lg shadow-orange-500/30 transition active:scale-[0.98]">
+                Отключить будильник
+            </button>
+        </div>
+    </div>
+
+    <!-- JavaScript логика приложения -->
+    <script>
+        // --- Состояние приложения ---
+        const state = {
+            alarms: [],             // Массив будильников: { id, time, difficulty, enabled, lastTriggeredDate }
+            activeAlarmId: null,    // ID сработавшего сейчас будильника
+            difficulty: 'easy',     // 'easy' | 'medium' | 'hard'
+            ringtone: 'classic',    // 'classic' | 'cheerful' | 'arpeggio' | 'gentle' | 'custom'
+            customAudioUrl: null,   // URL загруженного пользовательского файла
+            currentAnswer: null,    // Правильный ответ текущей задачи
+            isRinging: false,       // Звучит ли сейчас будильник
+            isPreviewing: false     // Идёт ли предпрослушивание мелодии
+        };
+
+        const difficultyLabels = {
+            easy: 'Лёгкий',
+            medium: 'Средний',
+            hard: 'Сложный'
+        };
+
+        // --- Элементы DOM ---
+        const currentTimeEl = document.getElementById('current-time');
+        const currentDateEl = document.getElementById('current-date');
+        const alarmTimeInput = document.getElementById('alarm-time-input');
+        const setAlarmBtn = document.getElementById('set-alarm-btn');
+        const testAlarmBtn = document.getElementById('test-alarm-btn');
+        const clearAllAlarmsBtn = document.getElementById('clear-all-alarms-btn');
+        const activeAlarmCard = document.getElementById('active-alarm-card');
+        const alarmsListEl = document.getElementById('alarms-list');
+        const alarmsCountEl = document.getElementById('alarms-count');
+        const difficultyButtons = document.querySelectorAll('.difficulty-btn');
+
+        // Элементы выбора мелодии
+        const ringtoneSelect = document.getElementById('ringtone-select');
+        const customAudioInput = document.getElementById('custom-audio-input');
+        const customOption = document.getElementById('custom-option');
+        const customFileName = document.getElementById('custom-file-name');
+        const previewRingtoneBtn = document.getElementById('preview-ringtone-btn');
+        const previewIcon = document.getElementById('preview-icon');
+        const previewLabel = document.getElementById('preview-label');
+
+        // Элементы модального окна тревоги
+        const alarmModal = document.getElementById('alarm-modal');
+        const alarmCard = document.getElementById('alarm-card');
+        const mathProblemEl = document.getElementById('math-problem');
+        const problemLevelBadge = document.getElementById('problem-level-badge');
+        const answerInput = document.getElementById('answer-input');
+        const errorMessageEl = document.getElementById('error-message');
+        const checkAnswerBtn = document.getElementById('check-answer-btn');
+        const numpadButtons = document.querySelectorAll('.num-btn');
+
+        // Тост-уведомление
+        const toastEl = document.getElementById('toast');
+        const toastIcon = document.getElementById('toast-icon');
+        const toastText = document.getElementById('toast-text');
+        let toastTimeout = null;
+
+        // --- Web Audio API (Синтезатор сигнала будильника) ---
+        let audioCtx = null;
+        let alarmInterval = null;
+        let customAudioEl = null;
+
+        function initAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Проигрывание одной ноты через Web Audio API
+        function playTone(freq, startTime, duration, type = 'sawtooth', volume = 0.25) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.001, startTime);
+            gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + duration + 0.02);
+        }
+
+        // Разные встроенные мелодии будильника
+        function playSelectedSynthCycle() {
+            try {
+                initAudioContext();
+                const now = audioCtx.currentTime;
+                const r = state.ringtone;
+
+                if (r === 'classic') {
+                    // Классический громкий сигнал (A5 - D6)
+                    [880, 1174.66, 880, 1174.66].forEach((freq, idx) => {
+                        playTone(freq, now + idx * 0.16, 0.14, 'sawtooth', 0.25);
+                    });
+                } else if (r === 'cheerful') {
+                    // Бодрая мелодия
+                    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+                    notes.forEach((freq, idx) => {
+                        playTone(freq, now + idx * 0.15, 0.13, 'triangle', 0.3);
+                    });
+                } else if (r === 'arpeggio') {
+                    // Энергичный арпеджио
+                    const notes = [440, 554.37, 659.25, 880, 659.25, 554.37, 440, 880];
+                    notes.forEach((freq, idx) => {
+                        playTone(freq, now + idx * 0.11, 0.1, 'square', 0.14);
+                    });
+                } else if (r === 'gentle') {
+                    // Мягкий рассвет
+                    const notes = [392.0, 493.88, 587.33, 783.99];
+                    notes.forEach((freq, idx) => {
+                        playTone(freq, now + idx * 0.24, 0.35, 'sine', 0.28);
+                    });
+                }
+            } catch (e) {
+                console.warn('Не удалось воспроизвести звук:', e);
+            }
+        }
+
+        function startAlarmSound() {
+            stopAlarmSound(false);
+
+            if (state.ringtone === 'custom' && state.customAudioUrl) {
+                try {
+                    customAudioEl = new Audio(state.customAudioUrl);
+                    customAudioEl.loop = true;
+                    customAudioEl.volume = 1.0;
+                    customAudioEl.play().catch(err => {
+                        console.warn('Ошибка воспроизведения файла, включаю резервный сигнал:', err);
+                        playSelectedSynthCycle();
+                        alarmInterval = setInterval(playSelectedSynthCycle, 1000);
+                    });
+                    return;
+                } catch (e) {
+                    console.warn('Ошибка создания Audio:', e);
+                }
+            }
+
+            const cycleDuration = state.ringtone === 'gentle' ? 1400 : 1000;
+            playSelectedSynthCycle();
+            alarmInterval = setInterval(playSelectedSynthCycle, cycleDuration);
+        }
+
+        function stopAlarmSound(resetPreview = true) {
+            if (alarmInterval) {
+                clearInterval(alarmInterval);
+                alarmInterval = null;
+            }
+            if (customAudioEl) {
+                customAudioEl.pause();
+                customAudioEl.currentTime = 0;
+                customAudioEl = null;
+            }
+            if (resetPreview && state.isPreviewing) {
+                state.isPreviewing = false;
+                previewIcon.textContent = '▶️';
+                previewLabel.textContent = 'Прослушать';
+            }
+        }
+
+        // --- Уведомления (Toast) ---
+        function showToast(message, type = 'info') {
+            clearTimeout(toastTimeout);
+            toastText.textContent = message;
+
+            toastEl.className = 'fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-2xl border text-sm sm:text-base font-medium flex items-center gap-3 transition-all duration-300';
+
+            if (type === 'success') {
+                toastIcon.textContent = '☀️';
+                toastEl.classList.add('bg-emerald-950/95', 'border-emerald-500/50', 'text-emerald-200');
+            } else if (type === 'error') {
+                toastIcon.textContent = '⚠️';
+                toastEl.classList.add('bg-rose-950/95', 'border-rose-500/50', 'text-rose-200');
+            } else {
+                toastIcon.textContent = '⏰';
+                toastEl.classList.add('bg-slate-900/95', 'border-sky-500/50', 'text-sky-200');
+            }
+
+            requestAnimationFrame(() => {
+                toastEl.classList.add('opacity-100', 'translate-y-0');
+            });
+
+            toastTimeout = setTimeout(() => {
+                toastEl.classList.remove('opacity-100', 'translate-y-0');
+                toastEl.classList.add('opacity-0', '-translate-y-4', 'pointer-events-none');
+            }, 3500);
+        }
+
+        // --- Генератор случайных чисел и математических задач ---
+        function randInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function generateMathProblem(level) {
+            let expression = '';
+            let answer = 0;
+
+            if (level === 'easy') {
+                // Простое сложение и вычитание (например: 10 + 5, 20 - 7)
+                const isAdd = Math.random() > 0.45;
+                if (isAdd) {
+                    const a = randInt(10, 45);
+                    const b = randInt(2, 20);
+                    expression = `${a} + ${b}`;
+                    answer = a + b;
+                } else {
+                    const a = randInt(15, 50);
+                    const b = randInt(3, Math.min(20, a - 1));
+                    expression = `${a} − ${b}`;
+                    answer = a - b;
+                }
+            } else if (level === 'medium') {
+                // Числа побольше и простое умножение (например: 24 + 17, 12 × 6)
+                const mode = randInt(1, 3);
+                if (mode === 1) {
+                    const a = randInt(25, 89);
+                    const b = randInt(14, 65);
+                    expression = `${a} + ${b}`;
+                    answer = a + b;
+                } else if (mode === 2) {
+                    const a = randInt(40, 99);
+                    const b = randInt(15, a - 10);
+                    expression = `${a} − ${b}`;
+                    answer = a - b;
+                } else {
+                    const a = randInt(4, 15);
+                    const b = randInt(3, 9);
+                    expression = `${a} × ${b}`;
+                    answer = a * b;
+                }
+            } else {
+                // Сложный: комбинированные уравнения в 2 действия
+                const mode = randInt(1, 2);
+                if (mode === 1) {
+                    const a = randInt(5, 18);
+                    const b = randInt(3, 12);
+                    const c = randInt(2, 5);
+                    expression = `(${a} + ${b}) × ${c}`;
+                    answer = (a + b) * c;
+                } else {
+                    const a = randInt(25, 65);
+                    const b = randInt(10, 35);
+                    const c = randInt(5, 25);
+                    expression = `${a} + ${b} − ${c}`;
+                    answer = a + b - c;
+                }
+            }
+
+            return { expression, answer };
+        }
+
+        function setNewProblem() {
+            const problem = generateMathProblem(state.difficulty);
+            state.currentAnswer = problem.answer;
+            mathProblemEl.textContent = `${problem.expression} = ?`;
+            problemLevelBadge.textContent = `Уровень: ${difficultyLabels[state.difficulty]}`;
+            answerInput.value = '';
+        }
+
+        // --- Запуск и остановка будильника ---
+        function triggerAlarm(alarmObj = null) {
+            if (state.isRinging) return;
+            state.isRinging = true;
+            state.activeAlarmId = alarmObj ? alarmObj.id : null;
+
+            const problemLevel = alarmObj ? alarmObj.difficulty : state.difficulty;
+            setNewProblem(problemLevel);
+
+            errorMessageEl.classList.add('opacity-0');
+            document.body.classList.add('alarm-active-bg');
+            alarmModal.classList.remove('hidden');
+            alarmModal.classList.add('flex');
+
+            startAlarmSound();
+            setTimeout(() => answerInput.focus(), 100);
+        }
+
+        function setNewProblem(level = state.difficulty) {
+            const problem = generateMathProblem(level);
+            state.currentAnswer = problem.answer;
+            mathProblemEl.textContent = `${problem.expression} = ?`;
+            problemLevelBadge.textContent = `Уровень: ${difficultyLabels[level]}`;
+            answerInput.value = '';
+        }
+
+        function dismissAlarm() {
+            stopAlarmSound();
+            state.isRinging = false;
+            document.body.classList.remove('alarm-active-bg');
+            alarmModal.classList.add('hidden');
+            alarmModal.classList.remove('flex');
+
+            // Выключаем именно тот будильник, который только что сработал
+            if (state.activeAlarmId) {
+                const target = state.alarms.find(a => a.id === state.activeAlarmId);
+                if (target) {
+                    target.enabled = false;
+                }
+                state.activeAlarmId = null;
+                renderAlarmsList();
+            }
+
+            showToast('Доброе утро! Будильник отключён', 'success');
+        }
+
+        function checkAnswer() {
+            const raw = answerInput.value.trim().replace('−', '-');
+            if (raw === '') {
+                showError('Введите ответ!');
+                return;
+            }
+
+            const userAnswer = Number(raw);
+            if (!Number.isNaN(userAnswer) && userAnswer === state.currentAnswer) {
+                dismissAlarm();
+            } else {
+                showError('Неверно, попробуй ещё раз!');
+                // Визуальная тряска карточки
+                alarmCard.classList.remove('animate-shake');
+                void alarmCard.offsetWidth; // перезапуск анимации
+                alarmCard.classList.add('animate-shake');
+                // Генерируем новый случайный пример
+                setNewProblem();
+                answerInput.focus();
+            }
+        }
+
+        function showError(text) {
+            errorMessageEl.textContent = text;
+            errorMessageEl.classList.remove('opacity-0');
+        }
+
+        // --- Часы и проверка времени срабатывания ---
+        function pad(num) {
+            return String(num).padStart(2, '0');
+        }
+
+        function getCountdownText(timeStr, now) {
+            const [ah, am] = timeStr.split(':').map(Number);
+            const target = new Date(now);
+            target.setHours(ah, am, 0, 0);
+            if (target <= now) {
+                target.setDate(target.getDate() + 1);
+            }
+            const diffSec = Math.floor((target - now) / 1000);
+            const hours = Math.floor(diffSec / 3600);
+            const mins = Math.floor((diffSec % 3600) / 60);
+            return `через ${hours}ч ${mins}м`;
+        }
+
+        function renderAlarmsList() {
+            const now = new Date();
+            alarmsCountEl.textContent = state.alarms.length;
+
+            if (state.alarms.length === 0) {
+                activeAlarmCard.classList.add('hidden');
+                alarmsListEl.innerHTML = '';
+                return;
+            }
+
+            activeAlarmCard.classList.remove('hidden');
+
+            // Сортируем будильники по времени
+            const sorted = [...state.alarms].sort((a, b) => a.time.localeCompare(b.time));
+
+            alarmsListEl.innerHTML = sorted.map(alarm => {
+                const countdown = alarm.enabled ? getCountdownText(alarm.time, now) : 'выключен';
+                const diffBadgeClass = alarm.difficulty === 'easy'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : alarm.difficulty === 'medium'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-rose-500/20 text-rose-300';
+
+                return `
+                    <div class="p-3 rounded-xl border ${alarm.enabled ? 'bg-slate-900/80 border-indigo-500/35' : 'bg-slate-950/50 border-slate-700/50 opacity-65'} flex items-center justify-between gap-3 transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button type="button" data-action="toggle" data-id="${alarm.id}" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${alarm.enabled ? 'bg-sky-500' : 'bg-slate-700'}" title="Включить/выключить">
+                                <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${alarm.enabled ? 'translate-x-5' : 'translate-x-0'}"></span>
+                            </button>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-mono text-lg sm:text-xl font-bold text-white leading-none">${alarm.time}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${diffBadgeClass}">${difficultyLabels[alarm.difficulty]}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-400 font-mono mt-0.5" data-countdown-id="${alarm.id}">${countdown}</div>
+                            </div>
+                        </div>
+                        <button type="button" data-action="delete" data-id="${alarm.id}" class="p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 transition active:scale-95" title="Удалить будильник">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const hh = pad(now.getHours());
+            const mm = pad(now.getMinutes());
+            const ss = pad(now.getSeconds());
+
+            currentTimeEl.textContent = `${hh}:${mm}:${ss}`;
+
+            const dateOptions = {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric'
+            };
+            currentDateEl.textContent = now.toLocaleDateString('ru-RU', dateOptions);
+
+            const currentHM = `${hh}:${mm}`;
+            const currentDateKey = now.toDateString() + ' ' + currentHM;
+
+            // Обновляем обратный отсчёт для всех активных будильников
+            state.alarms.forEach(alarm => {
+                if (alarm.enabled) {
+                    const el = alarmsListEl.querySelector(`[data-countdown-id="${alarm.id}"]`);
+                    if (el) el.textContent = getCountdownText(alarm.time, now);
+
+                    // Проверяем совпадение времени
+                    if (
+                        alarm.time === currentHM &&
+                        now.getSeconds() === 0 &&
+                        alarm.lastTriggeredKey !== currentDateKey &&
+                        !state.isRinging
+                    ) {
+                        alarm.lastTriggeredKey = currentDateKey;
+                        triggerAlarm(alarm);
+                    }
+                }
+            });
+        }
+
+        // --- Обработчики событий ---
+        // Выбор уровня сложности
+        difficultyButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const level = btn.dataset.level;
+                state.difficulty = level;
+
+                difficultyButtons.forEach(b => {
+                    b.className = 'difficulty-btn p-3 rounded-2xl border text-left transition active:scale-95 border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500';
+                });
+                btn.className = 'difficulty-btn p-3 rounded-2xl border text-left transition active:scale-95 border-sky-400/70 bg-sky-500/15 text-white shadow-lg shadow-sky-500/10';
+            });
+        });
+
+        // Выбор встроенной или загруженной мелодии
+        ringtoneSelect.addEventListener('change', (e) => {
+            if (state.isPreviewing) stopAlarmSound();
+            state.ringtone = e.target.value;
+            showToast('Мелодия будильника обновлена', 'info');
+        });
+
+        // Загрузка пользовательского аудиофайла
+        customAudioInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            if (state.customAudioUrl) {
+                URL.revokeObjectURL(state.customAudioUrl);
+            }
+
+            state.customAudioUrl = URL.createObjectURL(file);
+            state.ringtone = 'custom';
+            customOption.disabled = false;
+            customOption.textContent = `📁 Свой файл: ${file.name}`;
+            customFileName.textContent = file.name;
+            ringtoneSelect.value = 'custom';
+
+            if (state.isPreviewing) stopAlarmSound();
+            showToast(`Загружен рингтон: ${file.name}`, 'success');
+        });
+
+        // Предпрослушивание выбранной мелодии
+        previewRingtoneBtn.addEventListener('click', () => {
+            if (state.isPreviewing) {
+                stopAlarmSound();
+                return;
+            }
+            initAudioContext();
+            state.isPreviewing = true;
+            previewIcon.textContent = '⏹️';
+            previewLabel.textContent = 'Остановить';
+            startAlarmSound();
+        });
+
+        // Добавление нового будильника
+        setAlarmBtn.addEventListener('click', () => {
+            initAudioContext(); // Разблокировка аудио по клику пользователя
+            const selected = alarmTimeInput.value;
+            if (!selected) {
+                showToast('Пожалуйста, выберите время будильника', 'error');
+                return;
+            }
+
+            const newAlarm = {
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+                time: selected,
+                difficulty: state.difficulty,
+                enabled: true,
+                lastTriggeredKey: null
+            };
+
+            state.alarms.push(newAlarm);
+            renderAlarmsList();
+
+            showToast(`Будильник добавлен на ${selected}`, 'info');
+        });
+
+        // Включение/выключение и удаление отдельных будильников
+        alarmsListEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const action = btn.dataset.action;
+            const id = btn.dataset.id;
+
+            if (action === 'toggle') {
+                const alarm = state.alarms.find(a => a.id === id);
+                if (alarm) {
+                    alarm.enabled = !alarm.enabled;
+                    alarm.lastTriggeredKey = null;
+                    renderAlarmsList();
+                    showToast(alarm.enabled ? `Будильник на ${alarm.time} включён` : `Будильник на ${alarm.time} выключен`, 'info');
+                }
+            } else if (action === 'delete') {
+                state.alarms = state.alarms.filter(a => a.id !== id);
+                renderAlarmsList();
+                showToast('Будильник удалён', 'info');
+            }
+        });
+
+        // Очистить все будильники
+        clearAllAlarmsBtn.addEventListener('click', () => {
+            state.alarms = [];
+            renderAlarmsList();
+            showToast('Все будильники удалены', 'info');
+        });
+
+        // Тестовый запуск
+        testAlarmBtn.addEventListener('click', () => {
+            initAudioContext();
+            triggerAlarm();
+        });
+
+        // Проверка ответа
+        checkAnswerBtn.addEventListener('click', checkAnswer);
+
+        // Ввод с обычной клавиатуры (Enter)
+        answerInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                checkAnswer();
+            }
+        });
+
+        // Экранная цифровая клавиатура
+        numpadButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const key = btn.dataset.key;
+                if (key === 'backspace') {
+                    answerInput.value = answerInput.value.slice(0, -1);
+                } else if (key === '-') {
+                    if (!answerInput.value.startsWith('-')) {
+                        answerInput.value = '-' + answerInput.value;
+                    } else {
+                        answerInput.value = answerInput.value.slice(1);
+                    }
+                } else {
+                    answerInput.value += key;
+                }
+                errorMessageEl.classList.add('opacity-0');
+                answerInput.focus();
+            });
+        });
+
+        // Инициализация времени по умолчанию (+1 минута от текущего)
+        (function initDefaultTime() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() + 1);
+            alarmTimeInput.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            updateClock();
+            setInterval(updateClock, 1000);
+        })();
+    </script>
+</body>
+</html>
